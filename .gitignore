@@ -1,0 +1,6 @@
+/target/
+/.devenv/
+/.direnv/
+/result
+/.template-engine/pending.json
+/.template-engine/pending.json.age

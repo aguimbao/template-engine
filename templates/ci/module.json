@@ -1,0 +1,10 @@
+{
+  "schema": 2,
+  "outputs": [
+    {
+      "id": "check",
+      "file": "check.yml",
+      "path": ".github/workflows/check.yml"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "files": {
+    ".github/workflows/check.yml": [
+      {
+        "origins": [
+          "self:ci/engine:check"
+        ],
+        "sha256": "398cf695cd03950c8c19fae0113a0c4fedf96a244be9a4abac6694d57767b1a1"
+      }
+    ],
+    ".gitignore": [
+      {
+        "origins": [
+          "self:rust:ignore"
+        ],
+        "sha256": "fb1bb143fc53c53e737e11fa0a3b3897a24b73c4ed94b6bb9f097c1b6eeed06e"
+      }
+    ]
+  }
+}

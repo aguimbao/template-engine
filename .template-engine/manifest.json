@@ -1,0 +1,4 @@
+{
+  "schema": 2,
+  "imports": ["self:rust", "self:ci/engine"]
+}
