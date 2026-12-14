@@ -1,7 +1,10 @@
 use crate::{
     Change,
     composition::{self, Claim, Groups, Region},
-    digest, read, safe,
+    digest,
+    format::{self, Files},
+    graph::Manifest,
+    read, safe,
     storage::Storage,
 };
 use anyhow::{Context, Result, ensure};
@@ -60,14 +63,14 @@ impl Recovery {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct State {
     schema: u8,
     files: BTreeMap<String, Vec<Owner>>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Owner {
     origins: Vec<String>,
@@ -76,13 +79,12 @@ struct Owner {
     sha256: String,
 }
 
-impl From<&Claim> for Owner {
-    fn from(claim: &Claim) -> Self {
-        Self {
-            origins: claim.origins.clone(),
-            region: claim.region.clone(),
-            sha256: digest(&claim.bytes),
-        }
+fn owned<'a>(bytes: &'a [u8], region: &Option<Region>) -> Result<&'a [u8]> {
+    if let Some(region) = region {
+        let (_, start, end, _) = region.bounds(bytes)?;
+        Ok(&bytes[start..end])
+    } else {
+        Ok(bytes)
     }
 }
 
@@ -93,32 +95,22 @@ fn reconcile(
 ) -> Result<Option<Vec<u8>>> {
     let mut retired = Vec::new();
     for old in previous {
-        let current = claims.iter().find(|c| c.region == old.region);
-        if current.is_some_and(|c| c.origins == old.origins) {
+        if claims.iter().any(|c| c.region == old.region) {
             continue;
         }
         let Some(bytes) = before else { continue };
-        let owned = match &old.region {
-            None => bytes,
-            Some(region) => {
-                let (_, start, end, _) = region.bounds(bytes)?;
-                &bytes[start..end]
-            }
-        };
         ensure!(
-            digest(owned) == old.sha256 || current.is_some_and(|c| c.bytes == owned),
+            digest(owned(bytes, &old.region)?) == old.sha256,
             "modified content losing ownership ({}); restore it or exclude the path to keep it",
             old.origins.join(", ")
         );
-        if current.is_none() {
-            if let Some(region) = &old.region {
-                retired.push(region);
-            } else {
-                ensure!(
-                    claims.is_empty(),
-                    "release whole-file ownership before adopting regions"
-                );
-            }
+        if let Some(region) = &old.region {
+            retired.push(region);
+        } else {
+            ensure!(
+                claims.is_empty(),
+                "release whole-file ownership before adopting regions"
+            );
         }
     }
     if claims.is_empty() && retired.is_empty() {
@@ -130,7 +122,7 @@ fn reconcile(
 pub fn plan(
     store: Storage,
     groups: &Groups,
-    exclude: &[String],
+    spec: &Manifest,
     inputs: &BTreeSet<String>,
     init: bool,
     recovery: Option<&Recovery>,
@@ -154,6 +146,8 @@ pub fn plan(
         schema: 1,
         files: BTreeMap::new(),
     };
+    let mut candidates = Vec::new();
+    let mut formatted = Files::new();
     let mut changes = Vec::new();
     let mut snapshots = Vec::new();
     let paths: BTreeSet<_> = prior.keys().chain(groups.keys()).collect();
@@ -175,7 +169,7 @@ pub fn plan(
                 "invalid ownership record: {path}"
             );
         }
-        if composition::excluded(path, exclude) {
+        if composition::excluded(path, &spec.exclude) {
             if review {
                 println!("release {path} (excluded; keep contents)");
             }
@@ -200,11 +194,41 @@ pub fn plan(
         let completed = recovery
             .and_then(|r| r.targets.get(path))
             .is_some_and(|t| before.as_deref().map(digest) == t[1]);
-        let after = if completed {
+        let after = if completed && claims.is_empty() {
             before.clone()
+        } else if completed {
+            Some(composition::render(before.as_deref(), claims, &[])?)
         } else {
             reconcile(before.as_deref(), previous, claims).with_context(|| path.clone())?
         };
+        ensure!(
+            !claims.is_empty()
+                || !spec
+                    .format
+                    .as_ref()
+                    .is_some_and(|f| f.inputs.contains(path)),
+            "cannot retire an active formatter input: {path}"
+        );
+        if spec.format.is_some() && !claims.is_empty() {
+            formatted.insert(
+                path.clone(),
+                after.clone().context("missing rendered output")?,
+            );
+        }
+        candidates.push((path, before, after, mode, claims, previous, completed));
+    }
+    if let Some(format) = &spec.format {
+        format.run(&mut formatted, &Files::new())?;
+    }
+    for (path, before, mut after, mode, claims, previous, completed) in candidates {
+        if let Some(result) = formatted.get(path) {
+            // Restoring the original region bodies must restore the entire candidate.
+            ensure!(
+                Some(composition::render(Some(result), claims, &[])?) == after,
+                "formatter modified unowned content: {path}"
+            );
+            after = Some(result.clone());
+        }
         snapshots.push((
             path,
             mode,
@@ -212,8 +236,29 @@ pub fn plan(
             after.as_deref().map(digest),
         ));
         if !claims.is_empty() {
-            next.files
-                .insert(path.clone(), claims.iter().map(Owner::from).collect());
+            let bytes = after.as_deref().context("missing rendered output")?;
+            let mut owners = Vec::new();
+            for claim in claims {
+                let sha256 = digest(owned(bytes, &claim.region)?);
+                if !completed
+                    && let Some(data) = &before
+                    && let Some(old) = previous
+                        .iter()
+                        .find(|o| o.region == claim.region && o.origins != claim.origins)
+                {
+                    let current = digest(owned(data, &old.region)?);
+                    ensure!(
+                        current == old.sha256 || current == sha256,
+                        "modified content losing ownership: {path}"
+                    );
+                }
+                owners.push(Owner {
+                    origins: claim.origins.clone(),
+                    region: claim.region.clone(),
+                    sha256,
+                });
+            }
+            next.files.insert(path.clone(), owners);
         }
         let mut sources: Vec<_> = claims.iter().flat_map(|c| c.origins.clone()).collect();
         for old in previous {
@@ -237,8 +282,10 @@ pub fn plan(
             });
         }
     }
-    let mut data = serde_json::to_vec_pretty(&next)?;
-    data.push(b'\n');
+    let data = match &raw {
+        Some(data) if prior == next.files => data.clone(),
+        _ => format::metadata(store, spec.format.as_ref(), FILE, &next, &formatted)?,
+    };
     let fingerprint = digest(&serde_json::to_vec(&(
         snapshots,
         raw.as_deref().map(digest),

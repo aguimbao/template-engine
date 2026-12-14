@@ -11,7 +11,7 @@ template-engine apply --expect REVIEW_ID
 template-engine check
 ```
 
-Only `update` and `fetch` may contact remotes. Nix may need network access to acquire the engine itself. In CI use `fetch` for external sources, then `check`, **not** `update` or `apply`. A project using only `self` needs neither a lock nor a fetch step. See [this project's manifest](.template-engine/manifest.json), [exports](.template-engine/exports.json) and [generated workflow](.github/workflows/check.yml).
+Only `update` and `fetch` contact Git remotes for source resolution. Nix may need network access to acquire the engine itself. In CI use `fetch` for external sources, then `check`, **not** `update` or `apply`. A project using only `self` needs neither a lock nor a fetch step. See [this project's manifest](.template-engine/manifest.json), [exports](.template-engine/exports.json) and [generated workflow](.github/workflows/check.yml).
 
 ## Private inputs
 
@@ -54,6 +54,29 @@ The final consumer locks all reachable sources. Direct required bindings take pr
 Use a project-relative source directory or an HTTPS, SSH or `file:///` Git URL. `ref` defaults to `HEAD`; full branch or tag refs and full 40-digit commit IDs are supported. Keep credentials outside URLs and manifests; use Git helpers or an SSH agent. A local path must also exist in CI; prefer Git for shared sources.
 
 `update` resolves **all reachable** external inputs, including local paths. Review and commit `.template-engine/lock.json`: it records source declarations, Git commits and SHA-256 digests of the export index, selected modules and payloads. Updating a moving ref can advance it even when you only changed imports. `fetch` uses the pinned commit, not the current branch tip, and never rewrites the lock. Stale pins or a changed set of external files require `update`. Git objects live under `$XDG_CACHE_HOME/template-engine` or `$HOME/.cache/template-engine`. The current checkout is read directly, never pinned to itself.
+
+## Formatting and validation
+
+To use a project formatter, add `format` to the consumer manifest. For example, with `oxfmt` on `PATH`:
+
+```json
+{
+  "schema": 2,
+  "imports": ["self:settings"],
+  "format": {
+    "command": ["oxfmt", "--write", "--no-error-on-unmatched-pattern"],
+    "inputs": [".editorconfig"]
+  }
+}
+```
+
+`plan`, `apply` and `check` render the active managed files in a temporary directory. The engine executes the argument array directly there, appending sorted `./relative` filenames. Use a pinned executable or a project script on `PATH` that edits those files in place. Optional `inputs` are extra project files needed by the formatter, not arguments. A managed input uses its candidate bytes during rendering. `update` runs separately, so any inputs needed to format a new lock must already exist. Without `format` there is no external formatting step.
+
+The second pass must produce identical bytes. Missing or extra files, changed context files, edits outside owned regions and formatter failures stop the operation. Only the final bytes count for hashes, review and drift. New or changed plaintext lock/state JSON runs through the same command separately and must parse back to the same typed data. Equivalent existing metadata keeps its serialization; use the normal project formatter for existing style violations. Encrypted metadata is never passed to the formatter.
+
+Trust the selected modules, commands and configuration as executable dependencies, including on `check`. The command inherits only `PATH`; use absolute search paths and deterministic offline tools with in-tree caches disabled. The scratch directory is not a sandbox. Keep private outputs on protected temporary storage and isolate generation from publishing credentials.
+
+Run the project's normal lint task **and** `template-engine check` on the finished tree before accepting changes. For example, provide a formatter script via a pinned devenv shell and reuse the project's lint hooks in CI. Don't call those hooks or the engine recursively from the formatter. CI checks the committed tree without fixing it.
 
 ## Provider: `.template-engine/exports.json`
 

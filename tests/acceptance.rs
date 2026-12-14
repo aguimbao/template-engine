@@ -678,3 +678,117 @@ fn encrypted_recovery() {
         Some(2)
     );
 }
+
+#[test]
+fn format_command() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let target = root.join("target");
+    let provider = root.join("provider");
+    let manifest = |script: &str| {
+        write(
+            &target,
+            ".template-engine/manifest.json",
+            json!({"schema":2,"sources":{"local":{"path":"../provider"}},"imports":["local:mod"],
+                "format":{"command":["sh","-c",script,"fmt"]}}),
+        )
+    };
+    let trim = r#"sed -i 's/ *$//' "$@""#;
+    write(
+        &provider,
+        ".template-engine/exports.json",
+        json!({"schema":1,"modules":{"mod":"."}}),
+    );
+    write(
+        &provider,
+        "module.json",
+        json!({"schema":2,"outputs":[
+            {"id":"all","path":"a.txt","file":"text"},
+            {"id":"part","path":"notes.txt","file":"text","region":{"begin":"BEGIN","end":"END"}}
+        ]}),
+    );
+    fs::write(provider.join("text"), "managed  \n").unwrap();
+    let (a, notes) = (target.join("a.txt"), target.join("notes.txt"));
+    let state = target.join(".template-engine/state.json");
+    let lock = target.join(".template-engine/lock.json");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(&notes, "title\nBEGIN\nEND\ntail\n").unwrap();
+    manifest(trim);
+    let run = |args: &[&str], code| run(&target, args, code);
+    run(&["update"], 0);
+    apply(&target, &run(&["plan", "--init"], 0), 0);
+    assert_eq!(fs::read_to_string(&a).unwrap(), "managed\n");
+    assert_eq!(
+        fs::read_to_string(&notes).unwrap(),
+        "title\nBEGIN\nmanaged\nEND\ntail\n"
+    );
+    run(&["check"], 0);
+
+    // Equivalent non-compact metadata survives a no-op apply and update.
+    for file in [&state, &lock] {
+        let value: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+        fs::write(file, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+    }
+    let metadata = (fs::read(&state).unwrap(), fs::read(&lock).unwrap());
+    apply(&target, &run(&["plan"], 0), 0);
+    run(&["update"], 0);
+    assert_eq!(
+        (fs::read(&state).unwrap(), fs::read(&lock).unwrap()),
+        metadata
+    );
+
+    // Hand-owned text stays free; unformatted managed bytes are drift.
+    fs::write(&notes, "mine\nBEGIN\nmanaged\nEND\nmore\n").unwrap();
+    run(&["check"], 0);
+    fs::write(&a, "managed  \n").unwrap();
+    run(&["check"], 1);
+    fs::write(&a, "managed\n").unwrap();
+    run(&["check"], 0);
+
+    // Failing formatters leave the project untouched.
+    fs::write(provider.join("text"), "next  \n").unwrap();
+    run(&["update"], 0);
+    let metadata = (fs::read(&state).unwrap(), fs::read(&lock).unwrap());
+    let reviewed = run(&["plan"], 0);
+    let files = |dir: &Path| {
+        let mut all = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<Vec<_>>();
+        all.sort();
+        all
+    };
+    let before = (files(&target), files(&target.join(".template-engine")));
+    for (script, reason) in [
+        (r#"sed -i 's/$/!/' "$@""#, "did not converge"),
+        ("touch extra", "unexpected formatter output"),
+        (
+            r#"if test -f .template-engine/state.json; then sed -i 's/"schema": 1/"schema": 2/' .template-engine/state.json; fi"#,
+            "changed metadata",
+        ),
+        (r#"sed -i 's/^mine$/yours/' "$@""#, "unowned content"),
+        (r#"sed -i '/^BEGIN$/d' "$@""#, "missing marker"),
+        ("exit 1", "format failed"),
+    ] {
+        manifest(script);
+        assert!(run(&["plan"], 2).contains(reason));
+        apply(&target, &reviewed, 2);
+        assert_eq!(fs::read_to_string(&a).unwrap(), "managed\n");
+        assert_eq!(
+            fs::read_to_string(&notes).unwrap(),
+            "mine\nBEGIN\nmanaged\nEND\nmore\n"
+        );
+        assert_eq!(
+            (fs::read(&state).unwrap(), fs::read(&lock).unwrap()),
+            metadata
+        );
+        assert_eq!(
+            (files(&target), files(&target.join(".template-engine"))),
+            before
+        );
+    }
+    manifest(trim);
+    apply(&target, &run(&["plan"], 0), 0);
+    assert_eq!(fs::read_to_string(&a).unwrap(), "next\n");
+    run(&["check"], 0);
+}

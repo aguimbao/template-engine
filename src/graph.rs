@@ -23,6 +23,7 @@ pub struct Manifest {
     omit: BTreeSet<String>,
     #[serde(default)]
     pub exclude: Vec<String>,
+    pub format: Option<crate::format::Format>,
 }
 
 #[derive(Deserialize)]
@@ -313,6 +314,9 @@ impl Manifest {
     pub fn resolve(&self, command: &str, store: Storage) -> Result<Resolution> {
         ensure!(self.schema == 2, "unsupported manifest schema");
         validate_sources(&self.sources)?;
+        if let Some(format) = &self.format {
+            format.validate()?;
+        }
         for path in &self.exclude {
             safe(path.strip_suffix('/').unwrap_or(path))?;
         }

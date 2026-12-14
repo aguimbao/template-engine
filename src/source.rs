@@ -57,14 +57,9 @@ impl Lock {
         Ok(lock)
     }
 
-    pub fn save(&self, store: Storage) -> Result<()> {
-        let old = store.read(LOCK)?;
-        if self.sources.is_empty() && old.is_none() {
-            return Ok(());
-        }
-        let mut bytes = serde_json::to_vec_pretty(self)?;
-        bytes.push(b'\n');
-        if old.as_ref() != Some(&bytes) {
+    pub fn save(&self, store: Storage, format: Option<&crate::format::Format>) -> Result<()> {
+        if Self::load(store)? != *self {
+            let bytes = crate::format::metadata(store, format, LOCK, self, &BTreeMap::new())?;
             let mut file = tempfile::NamedTempFile::new_in(".template-engine")?;
             file.write_all(&store.encode(LOCK, &bytes)?)?;
             file.persist(store.path(LOCK))?;

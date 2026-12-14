@@ -1,4 +1,5 @@
 mod composition;
+mod format;
 mod graph;
 mod source;
 mod state;
@@ -235,7 +236,7 @@ fn run(command: &str, args: &[String]) -> Result<u8> {
     let mut resolved = spec.resolve(command, store)?;
     let groups = resolved.compose(&spec.exclude, review)?;
     if command == "update" {
-        resolved.lock.save(store)?;
+        resolved.lock.save(store, spec.format.as_ref())?;
         println!("dependencies resolved");
         return Ok(0);
     }
@@ -257,7 +258,7 @@ fn run(command: &str, args: &[String]) -> Result<u8> {
     let (changes, states) = state::plan(
         store,
         &groups,
-        &spec.exclude,
+        &spec,
         &resolved.local_files,
         init,
         recovery.as_ref(),
