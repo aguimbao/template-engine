@@ -241,11 +241,11 @@
     },
     "repository": {
       "locked": {
-        "lastModified": 1797242406,
-        "narHash": "sha256-4tI+qdw7lHHmxZ+r7mPukekBcBVNSojm7tjagiUX4OI=",
+        "lastModified": 1797249116,
+        "narHash": "sha256-IXW8bJtl7sb3ozbFQdHrbuhk6Jt5pJDGQrz1j72EwRQ=",
         "owner": "aguimbao",
         "repo": "repository",
-        "rev": "30b8ce7be0366d94a0ecf4a168b19f24c263f8c4",
+        "rev": "604c3f5ceab88a99ea501605d504d2c8be8fee20",
         "type": "github"
       },
       "original": {

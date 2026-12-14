@@ -28,8 +28,6 @@
         };
         devenv.shells.default.packages = [ pkgs.age ];
         devenv.shells.default.enterTest = "check-rust";
-        devenv.shells.default.devcontainer.settings.updateContentCommand =
-          "nix develop --impure --no-update-lock-file -c devenv test";
       };
     };
 }
