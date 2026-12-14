@@ -134,6 +134,8 @@ On first adoption, inspect `plan --init` and apply its `init-…` review ID. Com
 
 ## Review and development
 
+This checkout imports [repository](https://github.com/aguimbao/repository) in two ways. Native flake-parts modules supply development tools (`nix develop --impure`, then `check-rust`). The template manifest imports the common settings and Rust/Nix ignore patterns; run `template-engine fetch` before the first check. The former `rust` export now lives in that provider. The engine's own CI template stays here.
+
 `plan` shows paths, source locations, Git revisions and unified diffs or binary hashes. Review privately. IDs bind the directory, declaration, resolved inputs and managed file states. `apply` recomputes before writing, stages files, installs them individually and writes ownership last. Cooperating commands lock the project directory. Keep other writers out; use trusted declarations and caches. This is not a sandbox or an all-or-nothing transaction.
 
 During installation `.template-engine/pending.json` records before/after hashes, not backups. Never commit it. An interrupted apply blocks checks and updates. Run `plan` again, review and apply the new ID. If inputs changed or touched files match neither snapshot, restore them first. This handles process interruptions, not disk loss.

@@ -1,13 +1,14 @@
 {
   inputs = {
+    repository.url = "github:aguimbao/repository";
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
     devenv.url = "github:cachix/devenv";
     devenv.inputs.nixpkgs.follows = "nixpkgs";
   };
-  outputs = inputs@{ flake-parts, devenv, ... }:
+  outputs = inputs@{ flake-parts, devenv, repository, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
-      imports = [ devenv.flakeModule ];
+      imports = [ devenv.flakeModule repository.flakeModules.default repository.flakeModules.rust ];
       systems = [ "x86_64-linux" "aarch64-linux" ];
       perSystem = { pkgs, ... }: {
         packages.default = pkgs.rustPlatform.buildRustPackage {
@@ -24,10 +25,7 @@
             wrapProgram $out/bin/template-engine --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.gitMinimal pkgs.age ]}
           '';
         };
-        devenv.shells.default = {
-          packages = [ pkgs.cargo pkgs.rustc pkgs.git pkgs.age ];
-          devcontainer.enable = true;
-        };
+        devenv.shells.default.packages = [ pkgs.age ];
       };
     };
 }

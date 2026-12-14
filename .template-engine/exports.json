@@ -1,7 +1,6 @@
 {
   "schema": 1,
   "modules": {
-    "rust": "templates/rust",
     "ci/engine": "templates/ci"
   }
 }

@@ -1,4 +1,10 @@
 {
   "schema": 2,
-  "imports": ["self:rust", "self:ci/engine"]
+  "sources": {
+    "repository": {
+      "git": "https://github.com/aguimbao/repository.git",
+      "ref": "refs/heads/main"
+    }
+  },
+  "imports": ["repository:default", "repository:rust", "repository:nix", "self:ci/engine"]
 }

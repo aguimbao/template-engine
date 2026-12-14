@@ -15,4 +15,5 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           source-tag: v3.25.0
+      - run: nix run --no-update-lock-file . -- fetch
       - run: nix run --no-update-lock-file . -- check

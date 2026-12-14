@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "sources": {
+    "repository": {
+      "source": {
+        "git": "https://github.com/aguimbao/repository.git",
+        "ref": "refs/heads/main"
+      },
+      "rev": "30b8ce7be0366d94a0ecf4a168b19f24c263f8c4",
+      "files": {
+        ".template-engine/exports.json": "c201b9798a8acf863a2e3bc0c532e91c1c1d3ea28251c979d4d4f29cb0704641",
+        "default/module.json": "a24649751c3bc30d5714a78a656628bd54ad8d688bf43c5bd8adc48769fdb537",
+        "editorconfig/editorconfig": "0785fa0a8a7f4c327d6c57a2cc787cfdfd51671802ad35296c45ca694b900776",
+        "editorconfig/module.json": "9c448298ee310c7da22232ec3cac1af06619c4689c822657891fc0a944da38a9",
+        "gitattributes/gitattributes": "72fdbedbce3bd023d07d3619730e25b81b756e435f416846f7e019250e737c7b",
+        "gitattributes/module.json": "bda471dcccac4acd531f45e3a31e368cd23244a844c619ba5bc08fb13c2b397c",
+        "gitignore/ignore": "705bb9b97c0bda54b2cd11a3f9f0f0a7c2964652e315c14dc43710155bc343f8",
+        "gitignore/module.json": "6a59523f45bc675de3e7b131e73e1602ea8dd8cf241d793a1ecacbf05fbe42bd",
+        "nix/ignore": "fc50d3c7766213c30c4c9126ec834f436d9b7763c47d1b5473def5bd9901aba4",
+        "nix/module.json": "22a9acc1465509c0330240d6a63303ec1eb8a0d6b98d9bd86393bb88f49ee454",
+        "rust/ignore": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368",
+        "rust/module.json": "ce96ced37adf92355eace83d6419db235b4b9637ef7955543f1d0436d8952fbd"
+      }
+    }
+  }
+}
