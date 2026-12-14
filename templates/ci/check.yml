@@ -15,5 +15,11 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           source-tag: v3.25.0
+      - name: Check committed Dev Container against devenv
+        run: |
+          expected=$(nix build --no-update-lock-file --no-link --print-out-paths .#devcontainer)
+          test -f .devcontainer/devcontainer.json
+          test ! -L .devcontainer/devcontainer.json
+          diff -u .devcontainer/devcontainer.json "$expected"
       - run: nix run --no-update-lock-file . -- fetch
       - run: nix run --no-update-lock-file . -- check

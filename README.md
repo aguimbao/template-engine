@@ -136,6 +136,15 @@ On first adoption, inspect `plan --init` and apply its `init-…` review ID. Com
 
 This checkout imports [repository](https://github.com/aguimbao/repository) in two ways. Native flake-parts modules supply development tools (`nix develop --impure`, then `check-rust`). The template manifest imports the common settings and Rust/Nix ignore patterns; run `template-engine fetch` before the first check. The former `rust` export now lives in that provider. The engine's own CI template stays here.
 
+Devenv generates the committed [Dev Container](.devcontainer/devcontainer.json) for fresh clones. Startup enters the pinned flake before running `devenv test` (including `check-rust`); the image's standalone CLI expects a `devenv.nix`. For interactive use run `nix develop --impure --no-update-lock-file`.
+
+Preview changes **before entering the shell**, since shell entry overwrites the file. CI compares the same native output without running shell hooks. Edit `devcontainer.settings` in the flake. After reviewing the diff, enter the shell to regenerate and commit the result. If retiring this output, remove the discovery file and its CI check together.
+
+```sh
+expected=$(nix build --no-update-lock-file --no-link --print-out-paths .#devcontainer)
+diff -u .devcontainer/devcontainer.json "$expected"
+```
+
 `plan` shows paths, source locations, Git revisions and unified diffs or binary hashes. Review privately. IDs bind the directory, declaration, resolved inputs and managed file states. `apply` recomputes before writing, stages files, installs them individually and writes ownership last. Cooperating commands lock the project directory. Keep other writers out; use trusted declarations and caches. This is not a sandbox or an all-or-nothing transaction.
 
 During installation `.template-engine/pending.json` records before/after hashes, not backups. Never commit it. An interrupted apply blocks checks and updates. Run `plan` again, review and apply the new ID. If inputs changed or touched files match neither snapshot, restore them first. This handles process interruptions, not disk loss.

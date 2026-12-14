@@ -10,7 +10,8 @@
     flake-parts.lib.mkFlake { inherit inputs; } {
       imports = [ devenv.flakeModule repository.flakeModules.default repository.flakeModules.rust ];
       systems = [ "x86_64-linux" "aarch64-linux" ];
-      perSystem = { pkgs, ... }: {
+      perSystem = { config, pkgs, ... }: {
+        packages.devcontainer = config.devenv.shells.default.files.".devcontainer/devcontainer.json".file;
         packages.default = pkgs.rustPlatform.buildRustPackage {
           pname = "template-engine";
           version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
@@ -26,6 +27,9 @@
           '';
         };
         devenv.shells.default.packages = [ pkgs.age ];
+        devenv.shells.default.enterTest = "check-rust";
+        devenv.shells.default.devcontainer.settings.updateContentCommand =
+          "nix develop --impure --no-update-lock-file -c devenv test";
       };
     };
 }
